@@ -42,8 +42,9 @@ vector<Point> jarvisMarch(const vector<Point>& points) {
 
 int main(int argc, char* argv[]) {
     const string algorithm = argc > 1 ? argv[1] : "graham";
-    if (argc > 3 || (algorithm != "graham" && algorithm != "jarvis")) {
-        cerr << "Usage: convex-hull [graham|jarvis] [input-file|-]\n";
+    if (argc > 3 || (algorithm != "graham" && algorithm != "jarvis"
+        && algorithm != "brute_force" && algorithm != "quickhull")) {
+        cerr << "Usage: convex-hull [graham|jarvis|brute_force|quickhull] [input-file|-]\n";
         return 2;
     }
 
@@ -65,7 +66,16 @@ int main(int argc, char* argv[]) {
     auto start = chrono::steady_clock::now();
 
     // 7. Goi thuat toan da chon.
-    vector<Point> hull = algorithm == "graham" ? grahamScan(points) : jarvisMarch(points);
+    vector<Point> hull;
+    if (algorithm == "graham") {
+        hull = grahamScan(points);
+    } else if (algorithm == "jarvis") {
+        hull = jarvisMarch(points);
+    } else if (algorithm == "brute_force") {
+        hull = bruteForce(points);
+    } else {
+        hull = quickHull(points);
+    }
 
     // 8. Ghi nhan thoi diem ket thuc.
     auto finish = chrono::steady_clock::now();

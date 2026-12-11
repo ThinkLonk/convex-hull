@@ -85,3 +85,6 @@ inline bool samePoint(const Point& A,
 
 // Khai bao ham Graham Scan (than ham nam o graham_scan.cpp)
 std::vector<Point> grahamScan(std::vector<Point> points);
+
+std::vector<Point> bruteForce(std::vector<Point> points);
+std::vector<Point> quickHull(std::vector<Point> points);

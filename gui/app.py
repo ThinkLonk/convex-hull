@@ -22,8 +22,8 @@ def index():
 @app.post("/api/hull")
 def compute_hull():
     algorithm = request.form.get("algorithm")
-    if algorithm not in {"graham", "jarvis"}:
-        return jsonify(error="Hãy chọn Graham Scan hoặc Jarvis March."), 400
+    if algorithm not in {"graham", "jarvis", "brute_force", "quickhull"}:
+        return jsonify(error="Hãy chọn thuật toán hợp lệ."), 400
 
     data = request.form.get("points", "").lstrip("\ufeff")
     try:
