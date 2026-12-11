@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Demo bao lồi</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --paper: #f4f6f1;
+      --panel: #fff;
+      --ink: #142a24;
+      --muted: #4d665c;
+      --line: #dbe5df;
+      --accent: #08775e;
+      --accent-light: #e1f3eb;
+      font-family: "Segoe UI", system-ui, sans-serif;
+      color: var(--ink);
+      background: var(--paper);
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    main { max-width: 1240px; margin: auto; padding: 40px 32px; }
+    h1 { font-size: clamp(2rem, 4vw, 3.25rem); line-height: 1; letter-spacing: -.055em; margin: 0 0 14px; }
+    h2 { font-size: 1.1rem; margin: 0 0 18px; letter-spacing: -.02em; }
+    p { margin: 0; }
+    .intro { color: var(--muted); margin-bottom: 26px; }
+    .layout { display: grid; grid-template-columns: 320px minmax(0, 1fr); gap: 20px; align-items: start; }
+    .panel { padding: 22px; background: var(--panel); border: 1px solid var(--line); border-radius: 18px; }
+    fieldset { padding: 0; border: 0; margin: 0 0 20px; }
+    legend, label[for="points"] { display: block; margin-bottom: 8px; font-weight: 650; }
+    select {
+      display: block; width: 100%; color: var(--ink);
+      border: 1px solid var(--line); border-radius: 10px; background: #fafcf9;
+      font: inherit; padding: 10px 12px; cursor: pointer;
+    }
+    select:focus-visible, :is(button, textarea):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    textarea {
+      display: block; width: 100%; min-height: 180px; resize: vertical; color: var(--ink);
+      border: 1px solid var(--line); border-radius: 10px; background: #fafcf9;
+      font: .95rem/1.5 Consolas, monospace; padding: 12px;
+    }
+    .hint { margin: 8px 0 16px; line-height: 1.45; font-size: .875rem; color: var(--muted); }
+    .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+    button { border: 1px solid var(--line); border-radius: 9px; background: white; color: var(--ink); font: inherit; font-weight: 650; padding: 9px 13px; cursor: pointer; }
+    button:hover { background: var(--paper); }
+    button.primary { flex: 1 0 auto; background: var(--accent); color: white; border-color: var(--accent); }
+    button.primary:hover { background: #065d49; }
+    button:disabled { opacity: .65; cursor: wait; }
+    #error { color: #9b2920; font-size: .9rem; margin-top: 12px; }
+    #error:empty { display: none; }
+    .plot-heading { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px 16px; justify-content: space-between; margin-bottom: 13px; }
+    .plot-heading h2 { margin-bottom: 0; }
+    .legend { display: flex; flex-wrap: wrap; gap: 12px; font-size: .85rem; color: var(--muted); }
+    .legend span { display: inline-flex; gap: 6px; align-items: center; }
+    .dot, .edge { display: inline-block; background: #436558; width: 8px; height: 8px; border-radius: 50%; }
+    .edge { background: var(--accent); height: 3px; width: 15px; border-radius: 2px; }
+    canvas { display: block; width: 100%; height: clamp(270px, 44vw, 435px); border: 1px solid var(--line); border-radius: 13px; background: #f7fbf8; }
+    dl { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 14px 0; }
+    dl div { padding: 10px 12px; background: var(--paper); border-radius: 9px; }
+    dt { color: var(--muted); font-size: .82rem; }
+    dd { margin: 3px 0 0; font-size: 1.25rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+    #vertices { margin: 8px 0 0; max-height: 6rem; overflow: auto; white-space: pre-wrap; font: .9rem/1.5 Consolas, monospace; }
+    #algorithm-name { color: var(--muted); font-size: .875rem; }
+    @media (max-width: 760px) {
+      main { padding: 24px 16px; }
+      .layout { grid-template-columns: minmax(0, 1fr); }
+      .panel { padding: 16px; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Bao lồi của tập điểm</h1>
+    <p class="intro">Chọn thuật toán để tính và vẽ bao lồi.</p>
+    <div class="layout">
+      <section class="panel" aria-labelledby="input-title">
+        <h2 id="input-title">Dữ liệu đầu vào</h2>
+        <form id="controls">
+          <fieldset>
+            <legend>Thuật toán</legend>
+            <select id="algorithm" name="algorithm" aria-label="Thuật toán">
+              <option value="graham">Graham Scan</option>
+              <option value="jarvis">Jarvis March</option>
+              <option value="brute_force" disabled>Brute Force — Chưa tích hợp</option>
+              <option value="quickhull" disabled>QuickHull — Chưa tích hợp</option>
+            </select>
+          </fieldset>
+          <label for="points">Tập điểm</label>
+          <textarea id="points" name="points" spellcheck="false" aria-describedby="format">{{ sample }}</textarea>
+          <p class="hint" id="format">Dòng đầu là số điểm. Mỗi dòng sau ghi x y. Tối đa 5.000 điểm.</p>
+          <div class="actions">
+            <button class="primary" id="run" type="submit">Tính bao lồi</button>
+            <button id="sample" type="button">Nạp mẫu</button>
+          </div>
+          <p id="error" role="alert"></p>
+        </form>
+      </section>
+      <section class="panel" aria-labelledby="plot-title">
+        <div class="plot-heading">
+          <h2 id="plot-title">Mặt phẳng tọa độ</h2>
+          <div class="legend">
+            <span><i class="dot" aria-hidden="true"></i>Điểm đầu vào</span>
+            <span><i class="edge" aria-hidden="true"></i>Bao lồi</span>
+          </div>
+        </div>
+        <canvas id="plot" role="img" aria-label="Biểu đồ tập điểm và bao lồi"></canvas>
+        <div aria-live="polite">
+          <dl>
+            <div><dt>Số điểm</dt><dd id="point-count">—</dd></div>
+            <div><dt>Đỉnh bao lồi</dt><dd id="hull-count">—</dd></div>
+            <div><dt>Thời gian C++ (ms)</dt><dd id="time">—</dd></div>
+          </dl>
+          <p id="algorithm-name"></p>
+          <pre id="vertices"></pre>
+        </div>
+      </section>
+    </div>
+  </main>
+  <script>
+    const form = document.querySelector("#controls");
+    const input = document.querySelector("#points");
+    const sample = input.value;
+    const run = document.querySelector("#run");
+    const error = document.querySelector("#error");
+    const canvas = document.querySelector("#plot");
+    const ctx = canvas.getContext("2d");
+    let result = null;
+
+    function gridStep(units) {
+      const unit = 10 ** Math.floor(Math.log10(units));
+      return Math.max(1, (units / unit > 5 ? 10 : units / unit > 2 ? 5 : 2) * unit);
+    }
+
+    function draw() {
+      const width = canvas.clientWidth;
+      const height = canvas.clientHeight;
+      const pixelRatio = window.devicePixelRatio || 1;
+      canvas.width = Math.round(width * pixelRatio);
+      canvas.height = Math.round(height * pixelRatio);
+      ctx.scale(pixelRatio, pixelRatio);
+
+      const points = result?.points ?? [];
+      const hull = result?.hull ?? [];
+      const xs = points.map(([x]) => x);
+      const ys = points.map(([, y]) => y);
+      const minX = points.length ? Math.min(...xs) : -1;
+      const maxX = points.length ? Math.max(...xs) : 1;
+      const minY = points.length ? Math.min(...ys) : -1;
+      const maxY = points.length ? Math.max(...ys) : 1;
+      const padding = 36;
+      const scale = Math.min((width - 2 * padding) / Math.max(2, maxX - minX),
+                             (height - 2 * padding) / Math.max(2, maxY - minY));
+      const centerX = (minX + maxX) / 2;
+      const centerY = (minY + maxY) / 2;
+      const screenX = x => width / 2 + (x - centerX) * scale;
+      // Trục y toán học hướng lên, trục y của canvas hướng xuống.
+      const screenY = y => height / 2 - (y - centerY) * scale;
+      const step = gridStep(55 / scale);
+
+      ctx.font = "11px Segoe UI, sans-serif";
+      ctx.fillStyle = "#47665b";
+      ctx.lineWidth = 1;
+      for (let x = Math.ceil((centerX - (width / 2 - 20) / scale) / step) * step;
+           screenX(x) <= width - 18; x += step) {
+        ctx.strokeStyle = x === 0 ? "#a1b6ad" : "#dce9e2";
+        ctx.beginPath();
+        ctx.moveTo(screenX(x), 0);
+        ctx.lineTo(screenX(x), height);
+        ctx.stroke();
+        ctx.fillText(String(x), screenX(x) + 4, height - 8);
+      }
+      for (let y = Math.ceil((centerY - (height / 2 - 20) / scale) / step) * step;
+           screenY(y) >= 14; y += step) {
+        ctx.strokeStyle = y === 0 ? "#a1b6ad" : "#dce9e2";
+        ctx.beginPath();
+        ctx.moveTo(0, screenY(y));
+        ctx.lineTo(width, screenY(y));
+        ctx.stroke();
+        ctx.fillText(String(y), 5, screenY(y) - 4);
+      }
+
+      if (hull.length >= 2) {
+        ctx.beginPath();
+        ctx.moveTo(screenX(hull[0][0]), screenY(hull[0][1]));
+        for (const [x, y] of hull.slice(1)) {
+          ctx.lineTo(screenX(x), screenY(y));
+        }
+        if (hull.length >= 3) {
+          ctx.closePath();
+          ctx.fillStyle = "rgba(8, 119, 94, 0.15)";
+          ctx.fill();
+        }
+        ctx.lineJoin = "round";
+        ctx.lineWidth = 2.5;
+        ctx.strokeStyle = "#08775e";
+        ctx.stroke();
+      }
+
+      for (const [group, radius, color] of [[points, 3.5, "#436558"], [hull, 5.5, "#08775e"]]) {
+        ctx.fillStyle = color;
+        for (const [x, y] of group) {
+          ctx.beginPath();
+          ctx.arc(screenX(x), screenY(y), radius, 0, 2 * Math.PI);
+          ctx.fill();
+        }
+      }
+    }
+
+    async function compute() {
+      if (run.disabled) return;
+      run.disabled = true;
+      error.textContent = "";
+      const formData = new FormData(form);
+      const algorithmName = document.querySelector("#algorithm").selectedOptions[0].textContent;
+      try {
+        const response = await fetch("/api/hull", { method: "POST", body: new URLSearchParams(formData) });
+        if (response.status === 413) throw new Error("Dữ liệu vượt giới hạn của demo.");
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error);
+        result = data;
+        document.querySelector("#point-count").textContent = data.points.length;
+        document.querySelector("#hull-count").textContent = data.hull.length;
+        document.querySelector("#time").textContent = data.time_ms.toFixed(6);
+        document.querySelector("#algorithm-name").textContent = algorithmName;
+        document.querySelector("#vertices").textContent = data.hull.map(([x, y]) => `(${x}, ${y})`).join("  →  ");
+        draw();
+      } catch (err) {
+        error.textContent = err.message;
+      } finally {
+        run.disabled = false;
+      }
+    }
+
+    form.addEventListener("submit", event => {
+      event.preventDefault();
+      compute();
+    });
+    document.querySelector("#sample").addEventListener("click", () => {
+      input.value = sample;
+      compute();
+    });
+    new ResizeObserver(draw).observe(canvas);
+    compute();
+  </script>
+</body>
+</html>
