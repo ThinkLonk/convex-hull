@@ -83,8 +83,23 @@ inline bool samePoint(const Point& A,
     return A.x == B.x && A.y == B.y;
 }
 
-// Khai bao ham Graham Scan (than ham nam o graham_scan.cpp)
 std::vector<Point> grahamScan(std::vector<Point> points);
+//Xu li do hoa thuat toan Jarvis
+// Luu mot doan thang gom 2 dau mut A va B dung de ve tia AB
+struct Segment {
+    Point A;
+    Point B;
+};
+struct VisualData {
+    std::vector<Point> highlightedPoints; // Cac diem dac biet
+    std::vector<Segment> guideLines; // Cac doan noi tu dinh den ung vien
+};
+
+std::vector<Point> jarvisMarch(
+    std::vector<Point> points,
+    VisualData* visual = nullptr
+);
+
 
 std::vector<Point> bruteForce(std::vector<Point> points);
 std::vector<Point> quickHull(std::vector<Point> points);

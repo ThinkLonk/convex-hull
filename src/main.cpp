@@ -9,42 +9,17 @@
 
 using namespace std;
 
-// Jarvis March: tim tung dinh ke tiep cua bao loi.
-vector<Point> jarvisMarch(const vector<Point>& points) {
-    if (points.empty()) {
-        return {};
-    }
-
-    const Point start = *min_element(points.begin(), points.end(), lexBefore);
-    Point current = start;
-    vector<Point> hull;
-
-    do {
-        hull.push_back(current);
-        Point next = current;
-
-        for (const Point& candidate : points) {
-            const long long turn = cross(current, next, candidate);
-
-            // Canh current -> next giu cac diem ben trai.
-            // Neu thang hang, giu diem xa current hon.
-            if (turn < 0 || (turn == 0 &&
-                distanceSquared(current, candidate) > distanceSquared(current, next))) {
-                next = candidate;
-            }
-        }
-
-        current = next;
-    } while (!samePoint(current, start));
-
-    return hull;
-}
-
 int main(int argc, char* argv[]) {
     const string algorithm = argc > 1 ? argv[1] : "graham";
-    if (argc > 3 || (algorithm != "graham" && algorithm != "jarvis"
-        && algorithm != "brute_force" && algorithm != "quickhull")) {
-        cerr << "Usage: convex-hull [graham|jarvis|brute_force|quickhull] [input-file|-]\n";
+    const bool showOverlay = argc == 4 && string(argv[3]) == "--overlay";
+
+    if (argc > 4 || (argc == 4 && !showOverlay)
+        || (showOverlay && algorithm != "jarvis")
+        || (algorithm != "graham" && algorithm != "jarvis"
+            && algorithm != "brute_force" && algorithm != "quickhull")) {
+        cerr << "Usage: convex-hull [graham|jarvis|brute_force|quickhull]"
+             << " [input-file|-] [--overlay]\n"
+             << "--overlay is available for Jarvis March.\n";
         return 2;
     }
 
@@ -61,6 +36,8 @@ int main(int argc, char* argv[]) {
         cout << "ERROR\n";
         return 1;
     }
+    // Tao bien chua du lieu minh hoa
+    VisualData visual;
 
     // 6. Ghi nhan thoi diem bat dau.
     auto start = chrono::steady_clock::now();
@@ -70,7 +47,9 @@ int main(int argc, char* argv[]) {
     if (algorithm == "graham") {
         hull = grahamScan(points);
     } else if (algorithm == "jarvis") {
-        hull = jarvisMarch(points);
+        // Neu showOverlay = true thi truyen dia chi &visual de Jarvis ghi du lieu
+        // nguoc lai truyen nullptr de chay toc do toi da.
+        hull = jarvisMarch(points, showOverlay ? &visual : nullptr);
     } else if (algorithm == "brute_force") {
         hull = bruteForce(points);
     } else {
@@ -94,6 +73,19 @@ int main(int argc, char* argv[]) {
     // 11. Xuat toa do cac dinh.
     for (const Point& P : hull) {
         cout << P.x << " " << P.y << '\n';
+    }
+
+    if (showOverlay) {
+        cout << "HIGHLIGHTS " << visual.highlightedPoints.size() << '\n';
+        for (const Point& point : visual.highlightedPoints) {
+            cout << point.x << " " << point.y << '\n';
+        }
+
+        cout << "GUIDES " << visual.guideLines.size() << '\n';
+        for (const Segment& line : visual.guideLines) {
+            cout << line.A.x << " " << line.A.y << " "
+                 << line.B.x << " " << line.B.y << '\n';
+        }
     }
 
     return 0;
