@@ -8,6 +8,7 @@ from flask import Flask, jsonify, render_template, request
 PROJECT = Path(__file__).resolve().parent.parent
 PROGRAM = PROJECT / "build" / ("convex-hull.exe" if os.name == "nt" else "convex-hull")
 MAX_POINTS = 5_000
+PROGRAM_TIMEOUT_SECONDS = 10
 
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 256 * 1024
@@ -37,26 +38,21 @@ def compute_hull():
     points = list(zip(coordinates[::2], coordinates[1::2]))
     input_text = f"{count}\n" + "".join(f"{x} {y}\n" for x, y in points)
 
-    # Tạo danh sách tham số dòng lệnh
-    command = [str(PROGRAM), algorithm, "-"]
-    # Chỉ gắn thêm cờ "--overlay" khi chọn Jarvis
-    if algorithm in {"jarvis", "brute_force", "quickhull"}:
-        command.append("--overlay")
+    # Luôn lấy overlay để checkbox có thể bật/tắt ngay trên Canvas.
+    command = [str(PROGRAM), algorithm, "-", "--overlay"]
 
     try:
-        # Truyền danh sách tham số `command` đã cập nhật vào subprocess.run
         result = subprocess.run(
             command,
             input=input_text,
             capture_output=True,
             text=True,
-            timeout=10,
+            timeout=PROGRAM_TIMEOUT_SECONDS,
         )
-    # ====================================================================
     except FileNotFoundError:
         return jsonify(error="Hãy build chương trình C++ vào thư mục build rồi chạy lại."), 503
     except subprocess.TimeoutExpired:
-        return jsonify(error="Thuật toán chạy quá 10 giây. Hãy thử tập điểm nhỏ hơn."), 504
+        return jsonify(error=f"Chương trình chạy quá {PROGRAM_TIMEOUT_SECONDS} giây. Hãy thử tập điểm nhỏ hơn."), 504
 
     if result.returncode == 1 and result.stdout.strip() == "ERROR":
         return jsonify(error="Tọa độ phải nằm trong đoạn từ −10⁹ đến 10⁹."), 400
@@ -83,31 +79,24 @@ def compute_hull():
                 or any(len(point) != 2 for point in hull)):
             raise ValueError("Invalid hull")
 
-        if algorithm in {"jarvis", "brute_force", "quickhull"}:
-            label, number = lines[hull_end].split()
-            highlight_count = int(number)
-            if label != "HIGHLIGHTS" or highlight_count < 0:
-                raise ValueError("Invalid HIGHLIGHTS header")
+        label, number = lines[hull_end].split()
+        highlight_count = int(number)
+        if label != "HIGHLIGHTS" or highlight_count < 0:
+            raise ValueError("Invalid HIGHLIGHTS header")
 
-            # Cắt đúng số dòng tọa độ điểm nổi bật
-            highlights_start = hull_end + 1
-            guides_header = highlights_start + highlight_count
-            for row in lines[highlights_start:guides_header]:
-                x, y = map(int, row.split())
-                overlay["highlightedPoints"].append([x, y])
-            label, number = lines[guides_header].split()
-            guide_rows = lines[guides_header + 1:]
-            if label != "GUIDES" or len(guide_rows) != int(number):
-                raise ValueError("Invalid GUIDES header or count")
+        highlights_start = hull_end + 1
+        guides_header = highlights_start + highlight_count
+        for row in lines[highlights_start:guides_header]:
+            x, y = map(int, row.split())
+            overlay["highlightedPoints"].append([x, y])
+        label, number = lines[guides_header].split()
+        guide_rows = lines[guides_header + 1:]
+        if label != "GUIDES" or len(guide_rows) != int(number):
+            raise ValueError("Invalid GUIDES header or count")
 
-            # Chuyển mỗi dòng "ax ay bx by" thành [[ax, ay], [bx, by]] để Canvas vẽ đoạn thẳng
-            for row in guide_rows:
-                ax, ay, bx, by = map(int, row.split())
-                overlay["guideLines"].append([[ax, ay], [bx, by]])
-
-        # Với các thuật toán khác chưa bật --overlay, đầu ra phải kết thúc ngay sau bao lồi
-        elif len(lines) != hull_end:
-            raise ValueError("Unexpected C++ output")
+        for row in guide_rows:
+            ax, ay, bx, by = map(int, row.split())
+            overlay["guideLines"].append([[ax, ay], [bx, by]])
 
     # Bắt thêm IndexError phòng trường hợp C++ in thiếu dòng so với khai báo
     except (ValueError, IndexError):
@@ -115,7 +104,6 @@ def compute_hull():
 
     # Trả về JSON kèm thêm trường `overlay` cho giao diện web
     return jsonify(points=points, hull=hull, time_ms=time_ms, overlay=overlay)
-    # =========================================================================
 
 
 if __name__ == "__main__":

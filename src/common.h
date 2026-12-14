@@ -84,11 +84,6 @@ inline bool samePoint(const Point& A,
 }
 
 
-std::vector<Point> grahamScan(
-    std::vector<Point> points,
-    long long* ops = nullptr //Gia thuận THÊM
-);
-//Xu li do hoa thuat toan Jarvis
 // Luu mot doan thang gom 2 dau mut A va B dung de ve tia AB
 struct Segment {
     Point A;
@@ -96,8 +91,18 @@ struct Segment {
 };
 struct VisualData {
     std::vector<Point> highlightedPoints; // Cac diem dac biet
-    std::vector<Segment> guideLines; // Cac doan noi tu dinh den ung vien
+    std::vector<Segment> guideLines; // Cac doan minh hoa cua thuat toan
 };
+
+std::vector<Point> grahamScan(
+    std::vector<Point> points,
+    VisualData* visual,
+    long long* ops
+);
+
+inline std::vector<Point> grahamScan(std::vector<Point> points, long long* ops = nullptr) {
+    return grahamScan(std::move(points), nullptr, ops);
+}
 
 std::vector<Point> jarvisMarch(
     std::vector<Point> points,

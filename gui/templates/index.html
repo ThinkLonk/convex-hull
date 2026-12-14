@@ -29,6 +29,8 @@
           <div class="actions">
             <button class="primary" id="run" type="submit">Tính bao lồi</button>
             <button id="sample" type="button">Nạp mẫu</button>
+            <button id="load-file" type="button">Nạp TXT</button>
+            <input id="points-file" type="file" accept=".txt,text/plain" hidden>
           </div>
           <p id="error" role="alert"></p>
         </form>
@@ -45,6 +47,7 @@
           <input type="checkbox" id="show-overlay">
           Hiện đường minh họa
         </label>
+        <p class="hint" id="overlay-legend" hidden></p>
         <canvas id="plot" role="img" aria-label="Biểu đồ tập điểm và bao lồi"></canvas>
         <div aria-live="polite">
           <dl>

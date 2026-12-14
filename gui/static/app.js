@@ -6,6 +6,15 @@ const error = document.querySelector("#error");
 const canvas = document.querySelector("#plot");
 const ctx = canvas.getContext("2d");
 const showOverlay = document.querySelector("#show-overlay");
+const overlayLegend = document.querySelector("#overlay-legend");
+const pointsFile = document.querySelector("#points-file");
+
+const overlayLabels = {
+  graham: "Chấm tím là pivot. Nét đứt tím là các tia lấy mẫu theo thứ tự góc cực.",
+  jarvis: "Chấm tím là điểm xuất phát. Vòng vàng đánh dấu đỉnh đang quét. Nét đứt tím là tia xét ứng viên, nét vàng liền là tia tới ứng viên được chọn. Mũi tên và số chỉ thứ tự duyệt bao lồi.",
+  brute_force: "Nét đứt tím là các cạnh ứng viên bị loại được chọn để minh họa.",
+  quickhull: "Nét đứt tím là đường phân hoạch. Chấm tím đánh dấu hai điểm cực trị ban đầu và các điểm xa nhất được minh họa.",
+};
 
 let result = null;
 
@@ -69,7 +78,60 @@ function drawJarvisOrder(hull, screenX, screenY) {
   ctx.restore();
 }
 
+function drawOverlay(overlay, hull, screenX, screenY, isJarvis) {
+  ctx.save();
+  ctx.strokeStyle = "#7c3aed";
+  ctx.lineWidth = 2;
+  ctx.setLineDash([6, 5]);
+
+  const scanPoint = isJarvis ? overlay.highlightedPoints[1] : null;
+  // Jarvis lưu lượt quét ở đỉnh thứ hai. Đỉnh thắng là đỉnh kế tiếp trên bao.
+  const winner = scanPoint ? hull[2 % hull.length] : null;
+  const guides = winner
+    ? overlay.guideLines.filter(([, [x, y]]) => x !== winner[0] || y !== winner[1]).slice(0, 7)
+    : overlay.guideLines;
+
+  for (const [[ax, ay], [bx, by]] of guides) {
+    ctx.beginPath();
+    ctx.moveTo(screenX(ax), screenY(ay));
+    ctx.lineTo(screenX(bx), screenY(by));
+    ctx.stroke();
+  }
+
+  ctx.setLineDash([]);
+  if (winner) {
+    ctx.strokeStyle = "#b45309";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(screenX(scanPoint[0]), screenY(scanPoint[1]));
+    ctx.lineTo(screenX(winner[0]), screenY(winner[1]));
+    ctx.stroke();
+  }
+
+  ctx.fillStyle = "#7c3aed";
+  ctx.strokeStyle = "#fff";
+  ctx.lineWidth = 1.5;
+  for (const [x, y] of overlay.highlightedPoints) {
+    ctx.beginPath();
+    ctx.arc(screenX(x), screenY(y), 7, 0, 2 * Math.PI);
+    ctx.fill();
+    ctx.stroke();
+  }
+  if (scanPoint) {
+    ctx.strokeStyle = "#b45309";
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(screenX(scanPoint[0]), screenY(scanPoint[1]), 9, 0, 2 * Math.PI);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
 function draw() {
+  const overlay = showOverlay.checked ? result?.overlay : null;
+  overlayLegend.hidden = !overlay;
+  if (overlay) overlayLegend.textContent = overlayLabels[result.algorithm];
+
   const width = canvas.clientWidth;
   const height = canvas.clientHeight;
   const pixelRatio = window.devicePixelRatio || 1;
@@ -150,37 +212,10 @@ function draw() {
   }
 
   // Vẽ lớp overlay sau bao lồi để tia nét đứt tím không bị cạnh xanh che mất
-  const overlay = showOverlay.checked ? result?.overlay : null;
   if (overlay) {
-    ctx.save();
-    ctx.strokeStyle = "#7c3aed";
-    ctx.lineWidth = 2;
-    ctx.setLineDash([6, 5]);
-
-    for (const [[ax, ay], [bx, by]] of overlay.guideLines) {
-      ctx.beginPath();
-      ctx.moveTo(screenX(ax), screenY(ay));
-      ctx.lineTo(screenX(bx), screenY(by));
-      ctx.stroke();
-    }
-
-    ctx.setLineDash([]);
-    ctx.fillStyle = "#7c3aed";
-    ctx.strokeStyle = "#fff";
-    ctx.lineWidth = 1.5;
-
-    for (const [x, y] of overlay.highlightedPoints) {
-      ctx.beginPath();
-      ctx.arc(screenX(x), screenY(y), 7, 0, 2 * Math.PI);
-      ctx.fill();
-      ctx.stroke();
-    }
-
-    ctx.restore();
-  }
-
-  if (showOverlay.checked && result?.algorithm === "jarvis") {
-    drawJarvisOrder(hull, screenX, screenY);
+    const isJarvis = result.algorithm === "jarvis";
+    drawOverlay(overlay, hull, screenX, screenY, isJarvis);
+    if (isJarvis) drawJarvisOrder(hull, screenX, screenY);
   }
 }
 
@@ -227,6 +262,20 @@ form.addEventListener("submit", event => {
 document.querySelector("#sample").addEventListener("click", () => {
   input.value = sample;
   compute();
+});
+
+document.querySelector("#load-file").addEventListener("click", () => pointsFile.click());
+pointsFile.addEventListener("change", async () => {
+  const file = pointsFile.files[0];
+  if (!file) return;
+  try {
+    input.value = (await file.text()).replace(/^\uFEFF/, "");
+    error.textContent = "";
+  } catch {
+    error.textContent = "Không đọc được tệp TXT.";
+  } finally {
+    pointsFile.value = "";
+  }
 });
 
 showOverlay.addEventListener("change", draw);

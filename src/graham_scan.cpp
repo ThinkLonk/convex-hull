@@ -18,8 +18,8 @@ bool angleBefore(const Point& P,
     return distanceSquared(P, A) < distanceSquared(P, B);
 }
 
-// 3. Su dung lai ham grahamScan() - Bai 7.1.
-vector<Point> grahamScan(vector<Point> points, long long* ops) { //Gia thuận THÊM long long* ops
+// 3. Su dung lai ham grahamScan()
+vector<Point> grahamScan(vector<Point> points, VisualData* visual, long long* ops) {
 
     // 1. Kiem tra tap diem rong.
     if (points.empty()) {
@@ -55,6 +55,17 @@ vector<Point> grahamScan(vector<Point> points, long long* ops) { //Gia thuận T
         if (ops != nullptr) ++(*ops); //Gia thuận THÊM
         return angleBefore(pivot, A, B);
     });
+
+    if (visual != nullptr) {
+        visual->highlightedPoints.push_back(pivot);
+        const size_t rayCount = min<size_t>(8, n - 1);
+        for (size_t i = 0; i < rayCount; ++i) {
+            // Chon cac chi so trai deu, ke ca dau va cuoi day goc cuc.
+            const size_t index = rayCount == 1 ? 1 : 1 + i * (n - 2) / (rayCount - 1);
+            visual->guideLines.push_back({pivot, points[index]});
+        }
+    }
+
     vector<Point> hull;
 
     // 7. Duyet toan bo diem.
