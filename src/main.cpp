@@ -24,6 +24,7 @@ int main(int argc, char* argv[]) {
 
     bool showOverlay = false;
     bool countOps = false;
+    bool opsOnly = false;
     bool invalidOption = false;
     for (int i = 3; i < argc; ++i) {
         const string flag = argv[i];
@@ -31,14 +32,16 @@ int main(int argc, char* argv[]) {
             showOverlay = true;
         } else if (flag == "--ops" && !countOps) {
             countOps = true;
+        } else if (flag == "--ops-only" && !opsOnly) {
+            opsOnly = true;
         } else {
             invalidOption = true;
             break;
         }
     }
-    if (runAlgorithm == nullptr || invalidOption) {
+    if (runAlgorithm == nullptr || invalidOption || (opsOnly && (showOverlay || countOps))) {
         cerr << "Usage: convex-hull [graham|jarvis|brute_force|quickhull]"
-             << " [input-file|-] [--overlay] [--ops]\n";
+             << " [input-file|-] [[--overlay] [--ops] | --ops-only]\n";
         return 2;
     }
 
@@ -52,13 +55,21 @@ int main(int argc, char* argv[]) {
         return 1;
     }
 
-    const auto start = chrono::steady_clock::now();
-    const vector<Point> hull = runAlgorithm(points, nullptr, nullptr);
-    const auto finish = chrono::steady_clock::now();
-    const chrono::duration<double, milli> elapsed = finish - start;
+    long long opsCount = 0;
+    double timeMs = 0.0;
+    const vector<Point> hull = [&] {
+        if (opsOnly) {
+            return runAlgorithm(points, nullptr, &opsCount);
+        }
+        const auto start = chrono::steady_clock::now();
+        vector<Point> timedHull = runAlgorithm(points, nullptr, nullptr);
+        const auto finish = chrono::steady_clock::now();
+        const chrono::duration<double, milli> elapsed = finish - start;
+        timeMs = elapsed.count();
+        return timedHull;
+    }();
 
     VisualData visual;
-    long long opsCount = 0;
     if (showOverlay) {
         runAlgorithm(points, &visual, nullptr);
     }
@@ -68,9 +79,10 @@ int main(int argc, char* argv[]) {
 
     cout << "POINTS " << points.size() << '\n';
     cout << "HULL " << hull.size() << '\n';
-    cout << fixed << setprecision(6);
-    cout << "TIME_MS " << elapsed.count() << '\n';
-    if (countOps) {
+    if (!opsOnly) {
+        cout << fixed << setprecision(6) << "TIME_MS " << timeMs << '\n';
+    }
+    if (countOps || opsOnly) {
         cout << "OPS " << opsCount << '\n';
     }
     for (const Point& point : hull) {

@@ -1,24 +1,49 @@
 import argparse
+from hashlib import sha256
 import math
-import os
+from pathlib import Path
 import random
 
 BASE_SEED = 20261212
-SIZES = [100, 500, 1000, 5000, 10000, 50000, 100000, 1000000]
+SIZES_COMMON = [20, 50, 100, 200, 350, 500, 750, 1000]
+SIZES_LARGE = [100, 500, 1000, 5000, 10000, 50000, 100000, 1000000]
+SIZES = {"A": SIZES_COMMON, "B": SIZES_LARGE}
 RUNS_PER_SIZE = 5
-DISTRIBUTIONS = ["square", "disk", "circle"]
+DISTRIBUTIONS = ("square", "disk", "circle")
+DATA_DIR = Path("tests/benchmark-v2")
 
 
-def write_points(filepath: str, points: list[tuple[int, int]]) -> None:
-    os.makedirs(os.path.dirname(filepath), exist_ok=True)
-    with open(filepath, "w", encoding="utf-8", newline="\n") as f:
-        f.write(f"{len(points)}\n")
-        for x, y in points:
-            f.write(f"{x} {y}\n")
+def experiment_plan(experiment: str, preview: bool) -> tuple[list[int], int]:
+    sizes = SIZES[experiment]
+    return (sizes[:2], 2) if preview else (sizes, RUNS_PER_SIZE)
 
 
-def generate_known_cases(base_dir: str) -> None:
-    known_dir = os.path.join(base_dir, "known_cases")
+def dataset_seed(experiment: str, dist: str, n: int, run: int) -> int:
+    key = f"{BASE_SEED}:{experiment}:{dist}:{n}:{run}".encode("ascii")
+    return int.from_bytes(sha256(key).digest()[:8], "big")
+
+
+def dataset_path(data_dir: Path, experiment: str, dist: str, n: int, run: int) -> Path:
+    return data_dir / experiment / f"{dist}_n{n}_run{run}.txt"
+
+
+def write_points(filepath: Path, points: list[tuple[int, int]]) -> bool:
+    filepath.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        stream = filepath.open("x", encoding="ascii", newline="\n")
+    except FileExistsError:
+        return False
+    try:
+        with stream:
+            stream.write(f"{len(points)}\n")
+            stream.writelines(f"{x} {y}\n" for x, y in points)
+    except (OSError, KeyboardInterrupt):
+        filepath.unlink(missing_ok=True)
+        raise
+    return True
+
+
+def generate_known_cases(known_dir: Path) -> None:
     cases = [
         (
             "case_01_square_interior",
@@ -47,10 +72,11 @@ def generate_known_cases(base_dir: str) -> None:
         ),
     ]
 
+    created = 0
     for name, pts, ans in cases:
-        write_points(os.path.join(known_dir, f"{name}.txt"), pts)
-        write_points(os.path.join(known_dir, f"{name}.ans"), ans)
-    print(f"[OK] Da tao {len(cases)} bo test kiem thu tinh dung tai: {known_dir}")
+        created += write_points(known_dir / f"{name}.txt", pts)
+        created += write_points(known_dir / f"{name}.ans", ans)
+    print(f"{known_dir}: {created} tệp mới, {2 * len(cases) - created} tệp đã có")
 
 
 def gen_square(n: int, rng: random.Random, bound: int = 10**6) -> list[tuple[int, int]]:
@@ -67,7 +93,7 @@ def gen_disk(n: int, rng: random.Random, radius: int = 10**6) -> list[tuple[int,
 
 
 def gen_circle(n: int, rng: random.Random, radius: int = 10**7) -> list[tuple[int, int]]:
-    # Chia deu goc kem nhieu nho theo seed de giu gan nhu tat ca n dinh nam tren duong tron (h ~ n)
+    # Góc gần đều với nhiễu nhẹ. Làm tròn tọa độ có thể làm giảm số đỉnh cực trị.
     offset = rng.uniform(0.0, 2.0 * math.pi)
     step = (2.0 * math.pi) / n
     pts = []
@@ -79,41 +105,31 @@ def gen_circle(n: int, rng: random.Random, radius: int = 10**7) -> list[tuple[in
     return pts
 
 
-def generate_benchmark_suite(base_dir: str, sizes: list[int], runs: int) -> None:
-    total = 0
+def generate_benchmark_suite(data_dir: Path, experiment: str, preview: bool) -> None:
+    sizes, runs = experiment_plan(experiment, preview)
+    generators = {"square": gen_square, "disk": gen_disk, "circle": gen_circle}
     for dist in DISTRIBUTIONS:
+        created = 0
         for n in sizes:
             for run in range(1, runs + 1):
-                seed = hash((BASE_SEED, dist, n, run)) & 0xFFFFFFFF
-                rng = random.Random(seed)
-                if dist == "square":
-                    pts = gen_square(n, rng)
-                elif dist == "disk":
-                    pts = gen_disk(n, rng)
-                else:
-                    pts = gen_circle(n, rng)
-
-                filename = f"{dist}_n{n}_run{run}.txt"
-                write_points(os.path.join(base_dir, filename), pts)
-                total += 1
-        print(f"[OK] Da sinh xong phan bo '{dist}' ({len(sizes) * runs} tep)")
-    print(f"[HOAN TAT] Tong cong {total} tep du lieu thuc nghiem trong thu muc '{base_dir}/'")
+                path = dataset_path(data_dir, experiment, dist, n, run)
+                if path.exists():
+                    continue
+                rng = random.Random(dataset_seed(experiment, dist, n, run))
+                created += write_points(path, generators[dist](n, rng))
+        print(f"{data_dir / experiment} | {dist}: {created} tệp mới, {len(sizes) * runs - created} tệp đã có")
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Sinh bo du lieu kiem thu va thuc nghiem Bao loi")
-    parser.add_argument(
-        "--preview",
-        action="store_true",
-        help="Chi sinh bo test mau nho (n=100, 1 run/phan bo) de xem thu dinh dang",
-    )
+    parser = argparse.ArgumentParser(description="Sinh dữ liệu kiểm thử và benchmark bao lồi")
+    parser.add_argument("--experiment", choices=SIZES, default="A")
+    parser.add_argument("--data-dir", type=Path, default=DATA_DIR)
+    parser.add_argument("--known-dir", type=Path, default=Path("tests/known_cases"))
+    parser.add_argument("--preview", action="store_true", help="Hai mức đầu, hai mẫu mỗi phân bố")
     args = parser.parse_args()
 
-    generate_known_cases("tests")
-    if args.preview:
-        generate_benchmark_suite("tests", sizes=[100], runs=1)
-    else:
-        generate_benchmark_suite("tests", sizes=SIZES, runs=RUNS_PER_SIZE)
+    generate_known_cases(args.known_dir)
+    generate_benchmark_suite(args.data_dir, args.experiment, args.preview)
 
 
 if __name__ == "__main__":
