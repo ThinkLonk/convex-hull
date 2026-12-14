@@ -12,7 +12,7 @@ struct Point {
 // 1. Su dung lai ham readPoints() - Bai 7.3.1.
 inline bool readPoints(std::istream& fin, std::vector<Point>& points) {
     int n;
-    if (!(fin >> n) || n < 0 || n > 100000) {
+    if (!(fin >> n) || n < 0 || n > 1000000) { //Nâng giới hạn học điểm từ 100.000 lên 1.000.000 (Gia Thuận THÊM)
         return false;
     }
 
@@ -83,7 +83,11 @@ inline bool samePoint(const Point& A,
     return A.x == B.x && A.y == B.y;
 }
 
-std::vector<Point> grahamScan(std::vector<Point> points);
+
+std::vector<Point> grahamScan(
+    std::vector<Point> points,
+    long long* ops = nullptr //Gia thuận THÊM
+);
 //Xu li do hoa thuat toan Jarvis
 // Luu mot doan thang gom 2 dau mut A va B dung de ve tia AB
 struct Segment {
@@ -97,9 +101,18 @@ struct VisualData {
 
 std::vector<Point> jarvisMarch(
     std::vector<Point> points,
-    VisualData* visual = nullptr
+    VisualData* visual = nullptr,
+    long long* ops = nullptr //Gia Thuận THÊM
 );
 
 
-std::vector<Point> bruteForce(std::vector<Point> points);
-std::vector<Point> quickHull(std::vector<Point> points);
+std::vector<Point> bruteForce(
+    std::vector<Point> points,
+    VisualData* visual = nullptr,
+    long long* ops = nullptr //Gia Thuận THÊM
+);
+std::vector<Point> quickHull(
+    std::vector<Point> points,
+    VisualData* visual = nullptr,
+    long long* ops = nullptr //Gia Thuận THÊM
+);

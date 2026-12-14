@@ -7,7 +7,7 @@
 
 using namespace std;
 
-vector<Point> jarvisMarch(vector<Point> points, VisualData* visual) {
+vector<Point> jarvisMarch(vector<Point> points, VisualData* visual, long long* ops) { //Gia thuận THÊM long long* ops
     if (points.empty()) {
         return {};
     }
@@ -38,6 +38,7 @@ vector<Point> jarvisMarch(vector<Point> points, VisualData* visual) {
                 visual->guideLines.push_back({current, candidate});
             }
 
+            if (ops != nullptr) ++(*ops); // Gia thuận THÊM
             const long long turn = cross(current, next, candidate);
 
             // Canh current -> next giu cac diem ben trai.

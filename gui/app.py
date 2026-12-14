@@ -40,7 +40,7 @@ def compute_hull():
     # Tạo danh sách tham số dòng lệnh
     command = [str(PROGRAM), algorithm, "-"]
     # Chỉ gắn thêm cờ "--overlay" khi chọn Jarvis
-    if algorithm == "jarvis":
+    if algorithm in {"jarvis", "brute_force", "quickhull"}:
         command.append("--overlay")
 
     try:
@@ -83,7 +83,7 @@ def compute_hull():
                 or any(len(point) != 2 for point in hull)):
             raise ValueError("Invalid hull")
 
-        if algorithm == "jarvis":
+        if algorithm in {"jarvis", "brute_force", "quickhull"}:
             label, number = lines[hull_end].split()
             highlight_count = int(number)
             if label != "HIGHLIGHTS" or highlight_count < 0:

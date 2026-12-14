@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <tuple>
 #include <utility>
 
 using namespace std;
@@ -14,7 +15,7 @@ static bool bruteAngleBefore(const Point& pivot, const Point& A, const Point& B)
     return distanceSquared(pivot, A) < distanceSquared(pivot, B);
 }
 
-vector<Point> bruteForce(vector<Point> points) {
+vector<Point> bruteForce(vector<Point> points, VisualData* visual, long long* ops) {
     if (points.empty()) {
         return {};
     }
@@ -33,6 +34,7 @@ vector<Point> bruteForce(vector<Point> points) {
     }
 
     vector<bool> inHull(n, false);
+    vector<tuple<long long, Point, Point>> invalidEdges;
 
     for (size_t i = 0; i < n; i++) {
         for (size_t j = i + 1; j < n; j++) {
@@ -42,6 +44,7 @@ vector<Point> bruteForce(vector<Point> points) {
 
             for (size_t k = 0; k < n; k++) {
                 if (k == i || k == j) continue;
+                if (ops != nullptr) ++(*ops);
                 long long c = cross(points[i], points[j], points[k]);
 
                 if (c > 0) {
@@ -66,7 +69,19 @@ vector<Point> bruteForce(vector<Point> points) {
             if (validEdge) {
                 inHull[i] = true;
                 inHull[j] = true;
+            } else if (visual != nullptr) {
+                invalidEdges.emplace_back(distanceSquared(points[i], points[j]), points[i], points[j]);
             }
+        }
+    }
+
+    if (visual != nullptr && !invalidEdges.empty()) {
+        sort(invalidEdges.begin(), invalidEdges.end(), [](const auto& a, const auto& b) {
+            return get<0>(a) > get<0>(b);
+        });
+        size_t limit = min<size_t>(8, invalidEdges.size());
+        for (size_t idx = 0; idx < limit; idx++) {
+            visual->guideLines.push_back({get<1>(invalidEdges[idx]), get<2>(invalidEdges[idx])});
         }
     }
 

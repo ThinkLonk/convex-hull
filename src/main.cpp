@@ -11,15 +11,17 @@ using namespace std;
 
 int main(int argc, char* argv[]) {
     const string algorithm = argc > 1 ? argv[1] : "graham";
-    const bool showOverlay = argc == 4 && string(argv[3]) == "--overlay";
+    const string flag = argc == 4 ? argv[3] : ""; // Gia thuận THÊM 
+    const bool showOverlay = flag == "--overlay"; // Gia thuận THÊM
+    const bool countOps = flag == "--ops"; // Gia thuận THÊM 
+    /* const bool showOverlay = argc == 4 && string(argv[3]) == "--overlay"; */ // Gia thuận XÓA
 
-    if (argc > 4 || (argc == 4 && !showOverlay)
-        || (showOverlay && algorithm != "jarvis")
+    if (argc > 4 || (argc == 4 && !showOverlay && !countOps) 
+        || (showOverlay && algorithm == "graham")
         || (algorithm != "graham" && algorithm != "jarvis"
             && algorithm != "brute_force" && algorithm != "quickhull")) {
         cerr << "Usage: convex-hull [graham|jarvis|brute_force|quickhull]"
-             << " [input-file|-] [--overlay]\n"
-             << "--overlay is available for Jarvis March.\n";
+             << " [input-file|-] [--overlay]\n";
         return 2;
     }
 
@@ -38,6 +40,8 @@ int main(int argc, char* argv[]) {
     }
     // Tao bien chua du lieu minh hoa
     VisualData visual;
+    long long opsCount = 0; //Gia thuận THÊM
+    long long* opsPtr = countOps ? &opsCount : nullptr; //Gia thuận THÊM
 
     // 6. Ghi nhan thoi diem bat dau.
     auto start = chrono::steady_clock::now();
@@ -45,15 +49,15 @@ int main(int argc, char* argv[]) {
     // 7. Goi thuat toan da chon.
     vector<Point> hull;
     if (algorithm == "graham") {
-        hull = grahamScan(points);
+        hull = grahamScan(points, opsPtr); //Gia thuận THÊM opsPtr
     } else if (algorithm == "jarvis") {
         // Neu showOverlay = true thi truyen dia chi &visual de Jarvis ghi du lieu
         // nguoc lai truyen nullptr de chay toc do toi da.
-        hull = jarvisMarch(points, showOverlay ? &visual : nullptr);
+        hull = jarvisMarch(points, showOverlay ? &visual : nullptr, opsPtr); //Gia thuận THÊM opsPtr
     } else if (algorithm == "brute_force") {
-        hull = bruteForce(points);
+        hull = bruteForce(points, showOverlay ? &visual : nullptr, opsPtr); //Gia thuận THÊM opsPtr
     } else {
-        hull = quickHull(points);
+        hull = quickHull(points, showOverlay ? &visual : nullptr, opsPtr); //Gia thuận THÊM opsPtr
     }
 
     // 8. Ghi nhan thoi diem ket thuc.
@@ -70,6 +74,9 @@ int main(int argc, char* argv[]) {
     cout << "HULL " << hull.size() << '\n';
     cout << fixed << setprecision(6);
     cout << "TIME_MS " << timeMs << '\n';
+    if (countOps) { //Gia thuận THÊM 
+        cout << "OPS " << opsCount << '\n'; 
+    } 
     // 11. Xuat toa do cac dinh.
     for (const Point& P : hull) {
         cout << P.x << " " << P.y << '\n';
