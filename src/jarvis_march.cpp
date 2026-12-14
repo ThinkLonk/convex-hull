@@ -1,18 +1,81 @@
-// Jarvis March: tim tung dinh ke tiep cua bao loi.
 #include "common.h"
-
 #include <algorithm>
-#include <cstddef>
-#include <utility>
 
 using namespace std;
 
-vector<Point> jarvisMarch(vector<Point> points, VisualData* visual, long long* ops) { //Gia thuận THÊM long long* ops
+static Point findNextPoint(const vector<Point>& points, const Point& current, VisualData* visual, long long* ops){
+
+    Point next = current;
+
+    for (const Point& candidate : points) {
+
+        // Ghi nhan toi da 8 tia khac nhau.
+        if (visual != nullptr &&
+            visual->guideLines.size() < 8 &&
+            !samePoint(current, candidate)) {
+
+            bool exists = any_of(
+                visual->guideLines.begin(),
+                visual->guideLines.end(),
+                [&](const Segment& line) {
+
+                    return samePoint(line.A, current)
+                        && samePoint(line.B, candidate);
+                }
+            );
+
+            if (!exists) {
+                visual->guideLines.push_back({
+                    current,
+                    candidate
+                });
+            }
+        }
+
+        // Dem phep toan theo quy uoc project.
+        if (ops != nullptr) {
+            ++(*ops);
+        }
+
+        // Tinh Cross Product.
+        long long turn = cross(
+            current,
+            next,
+            candidate
+        );
+
+        // Cap nhat ung vien.
+        if (turn < 0 ||
+            (turn == 0 &&
+             distanceSquared(current, candidate) >
+             distanceSquared(current, next))) {
+
+            next = candidate;
+        }
+    }
+
+    return next;
+}
+
+vector<Point> jarvisMarch(
+    vector<Point> points,
+    VisualData* visual,
+    long long* ops
+) {
+
+    // Kiem tra tap diem rong.
     if (points.empty()) {
         return {};
     }
-    //Neu bat minh hoa, gan diem dau tien 
-    const Point start = *min_element(points.begin(), points.end(), lexBefore);
+
+    // Tim diem bat dau.
+    const Point start = *min_element(
+        points.begin(),
+        points.end(),
+        lexBefore
+    );
+
+    // Danh dau diem bat dau.
     if (visual != nullptr) {
         visual->highlightedPoints.push_back(start);
     }
@@ -20,36 +83,25 @@ vector<Point> jarvisMarch(vector<Point> points, VisualData* visual, long long* o
     Point current = start;
     vector<Point> hull;
 
+    // Di quanh bao loi.
     do {
+
         hull.push_back(current);
-        //chi xu li khi co tu 3 dinh tro len
-        const bool showCandidates = visual != nullptr && hull.size() == 2;
+
+        // Minh hoa luot quet tu dinh thu hai.
+        bool showCandidates =
+            visual != nullptr && hull.size() == 2;
+
         if (showCandidates) {
-            //xu li them dinh vao danh sach diem 
             visual->highlightedPoints.push_back(current);
         }
 
-        Point next = current;
+        // Tim dinh tiep theo.
+        Point next = findNextPoint(points, current, showCandidates ? visual : nullptr, ops);
 
-        for (const Point& candidate : points) {
-            //ghi nhan lai toi da 8 tia
-            if (showCandidates && visual->guideLines.size() < 8
-                && !samePoint(current, candidate)) {
-                visual->guideLines.push_back({current, candidate});
-            }
-
-            if (ops != nullptr) ++(*ops); // Gia thuận THÊM
-            const long long turn = cross(current, next, candidate);
-
-            // Canh current -> next giu cac diem ben trai.
-            // Neu thang hang, giu diem xa current hon.
-            if (turn < 0 || (turn == 0 &&
-                distanceSquared(current, candidate) > distanceSquared(current, next))) {
-                next = candidate;
-            }
-        }
-
+        // Cap nhat dinh hien tai.
         current = next;
+
     } while (!samePoint(current, start));
 
     return hull;
