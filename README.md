@@ -138,3 +138,8 @@ Các bảng tổng hợp chỉ tính số đo có trạng thái `OK`. Kiểm tra
 | QuickHull | Kiểm tra hình học trong các bước tìm điểm xa nhất, phân hoạch và lọc điểm thẳng hàng. | `n log n` khi kích thước các phân hoạch có tính cân bằng phù hợp, `n²` khi phân hoạch rất lệch trong trường hợp xấu nhất. |
 
 Các thuật toán có quy ước OPS riêng. Đồ thị OPS phân tích xu hướng của từng thuật toán. Các đường tham chiếu được co giãn tại mức lớn nhất có số đo dương của từng phân bố. Riêng đường OPS của Jarvis dùng trung bình `n × h` trên chính các mẫu có OPS hợp lệ, với hệ số bằng 1.
+
+## Ghi chú các bộ kết quả trong `results/`
+- Các tệp CSV và PNG nằm trực tiếp dưới `results/` là dữ liệu lịch sử (kết quả cũ) từ commit `42a0adc` (`TIME_MS` còn lẫn `OPS`, không tương thích `plot_charts.py` mới, đồ thị Jarvis cũ còn dùng tham chiếu `n^2` và nhãn `h = n`). Không dùng các tệp này để so sánh thời gian thuần trên slide.
+- `results/handoff-b-preview/` chỉ là lượt chạy thử nghiệm (`n = 100, 500`).
+- Báo cáo/slide sử dụng bộ Thí nghiệm A mới (MSVC) và bộ Thí nghiệm B chính thức tại `results/experiment-b-final/` (đo tại commit `ef37ff7` bằng `g++ -std=c++17 -O2`, xem thông tin máy, compiler, phiên bản Python/Matplotlib trong `results/experiment-b-final/env_info.txt`). Không so ngang `TIME_MS` hay `OPS` của Graham Scan giữa A và B vì khác máy và khác toolchain (`std::sort`).
