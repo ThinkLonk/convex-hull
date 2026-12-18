@@ -34,7 +34,13 @@ vector<Point> bruteForce(vector<Point> points, VisualData* visual, long long* op
     }
 
     vector<bool> inHull(n, false);
+
+    constexpr size_t guideLimit = 8;
     vector<tuple<long long, Point, Point>> invalidEdges;
+    if (visual != nullptr) {
+        invalidEdges.reserve(guideLimit);
+    }
+
 
     for (size_t i = 0; i < n; i++) {
         for (size_t j = i + 1; j < n; j++) {
@@ -70,7 +76,17 @@ vector<Point> bruteForce(vector<Point> points, VisualData* visual, long long* op
                 inHull[i] = true;
                 inHull[j] = true;
             } else if (visual != nullptr) {
-                invalidEdges.emplace_back(distanceSquared(points[i], points[j]), points[i], points[j]);
+                const long long length = distanceSquared(points[i], points[j]);
+                if (invalidEdges.size() < guideLimit) {
+                    invalidEdges.emplace_back(length, points[i], points[j]);
+                } else {
+                    auto shortest = min_element(invalidEdges.begin(), invalidEdges.end(),
+                        [](const auto& a, const auto& b) { return get<0>(a) < get<0>(b); });
+                    if (length > get<0>(*shortest)) {
+                        *shortest = make_tuple(length, points[i], points[j]);
+                    }
+                }
+
             }
         }
     }
