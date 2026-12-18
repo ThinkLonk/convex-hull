@@ -79,7 +79,12 @@ python scripts/generate_tests.py --experiment A --preview
 python scripts/verify_correctness.py --seed 20261214 --random-cases 200
 ```
 
-Verifier dùng Andrew monotone chain cho các ca có đáp án, ca suy biến và ca ngẫu nhiên. Chu trình có thể bắt đầu ở bất kỳ đỉnh nào hoặc đảo chiều.
+Có hai cách kiểm tra kết quả trong `scripts/verify_correctness.py`.
+
+- **Có đáp án.** So sánh từng thuật toán với các cặp `.txt/.ans` trong `tests/known_cases/` và 10 ca biên có đáp án viết sẵn trong `edge_cases()`. Lệnh sinh dữ liệu phía trên tạo 5 cặp mẫu. Để yêu cầu thư mục này phải có dữ liệu, thêm `--known-dir tests/known_cases` khi kiểm tra.
+- **Đối chiếu chéo.** Với mỗi bộ điểm ngẫu nhiên, cả bốn thuật toán phải chạy thành công. Chương trình so sánh 6 cặp kết quả. Nếu có khác biệt, chương trình in tên các cặp không khớp và trả mã thoát 1. Các kết quả giống nhau vẫn có thể cùng mắc một lỗi.
+
+Hai chu trình được xem là tương đương khi có cùng các đỉnh theo cùng thứ tự quanh đường bao, cho phép đổi đỉnh bắt đầu hoặc đảo chiều. Đỉnh trùng và đỉnh ngoài tập đầu vào đều bị loại. Báo cáo kiểm thử tách số ca khớp đáp án và số ca ngẫu nhiên có kết quả đồng nhất.
 
 ## Thiết kế benchmark
 
@@ -96,27 +101,32 @@ Mỗi mức có 5 mẫu độc lập cho mỗi phân bố `square`, `disk`, `cir
 
 ```bash
 python scripts/generate_tests.py --experiment A --preview
-python scripts/run_benchmarks.py --experiment A --preview --out results/preview-a/raw.csv
+python scripts/run_benchmarks.py --experiment A --preview --out results/doi-chieu-a/raw.csv
 python -m pip install matplotlib
-python scripts/plot_charts.py --csv results/preview-a/raw.csv --out-dir results/preview-a/plots
+python scripts/plot_charts.py --csv results/doi-chieu-a/raw.csv --out-dir results/doi-chieu-a/plots
 ```
 
 Sau khi kiểm tra preview, bỏ `--preview` ở lệnh sinh và đo để chạy đủ thí nghiệm A. Với B, thử trước bằng `--experiment B --preview`. Bản đầy đủ B dùng nhiều thời gian và dung lượng; nhóm chốt cấu hình trước khi sinh và chạy. `--exe` chỉ định đường dẫn executable riêng. `--data-dir` thay thư mục benchmark, dùng cùng giá trị ở lệnh sinh và đo. Tệp đầu vào đã có được giữ lại và script kết quả dùng đường dẫn mới để bảo toàn CSV và PNG cũ.
 
 ### Trạng thái và cách tổng hợp
 
-Runner gọi hai tiến trình cho mỗi mẫu. Lượt thời gian chạy CLI thường, lượt đếm chạy `--ops-only`. Mỗi lượt mặc định có 15 giây wall time riêng, chỉnh bằng `--time-timeout` và `--ops-timeout`. Runner kiểm tra tiêu đề, định dạng tọa độ, tập đỉnh và chu trình bằng oracle sau mỗi tiến trình. Oracle chạy một lần mỗi tệp, bên ngoài số đo. Mỗi mẫu có hai trạng thái riêng.
+Mỗi thuật toán chạy hai lượt riêng trên cùng tệp, một lượt đo thời gian và một lượt đếm với `--ops-only`. Mỗi lượt mặc định có 15 giây cho toàn bộ tiến trình, chỉnh bằng `--time-timeout` và `--ops-timeout`. Phần đối chiếu chạy ngoài khoảng đo.
+
+Chương trình kiểm tra định dạng đầu ra và so sánh các chu trình hợp lệ của cùng một mẫu, kể cả giữa hai lượt của cùng thuật toán. Chu trình đầu tiên chỉ dùng để so sánh lần lượt, không được mặc định là đáp án. Nếu có bất đồng, tất cả các lượt trả về chu trình hợp lệ của mẫu đó bị đánh dấu `ERROR` và bỏ số đo. Cột chi tiết ghi cặp đầu tiên có khác biệt. Không chọn kết quả theo đa số.
 
 | Trạng thái | Ý nghĩa |
 | --- | --- |
-| `OK` | Đầu ra hợp lệ và trường đo tương ứng có giá trị. |
+| `OK` | Có ít nhất hai thuật toán khác nhau trả về chu trình hợp lệ và tất cả các chu trình thu được đều khớp. |
+| `UNVERIFIED` | Chỉ một thuật toán trả về chu trình hợp lệ. Giữ số đo trong CSV thô để tra cứu, loại khỏi trung bình và đồ thị. Hai lượt của cùng thuật toán chỉ tính là một nguồn. |
 | `TIMEOUT` | Tiến trình tương ứng vượt giới hạn. Ô số đo để trống. |
 | `SKIPPED` | `n` vượt ngưỡng Brute Force, mặc định 5.000, chỉnh bằng `--brute-max-n`. Ô số đo để trống. |
 | `ERROR` | Lỗi dữ liệu, subprocess hoặc đầu ra. Ô số đo để trống và script trả mã thoát `1` nếu có dòng lỗi. |
 
-Một lượt `TIMEOUT` vẫn cho phép ghi kết quả hợp lệ của lượt kia. Các mẫu tiếp theo vẫn được xét theo kế hoạch. `hull_size` do oracle cung cấp cho các tập điểm hợp lệ, kể cả khi cả hai lượt đo trống.
+Khi một lượt quá thời gian, lượt còn lại vẫn được xét độc lập. Các trạng thái `TIMEOUT`, `SKIPPED` và lỗi riêng của từng lượt được giữ nguyên. Khi đối chiếu thành công, `hull_size` là số đỉnh chung của mẫu và được ghi trên mọi dòng của mẫu, kể cả dòng bị bỏ qua. Nếu không có đủ kết quả hoặc có bất đồng, trường này để trống.
 
-`benchmark_summary.csv` có trung bình, độ lệch chuẩn mẫu và số lượt thành công trên số dự kiến cho từng đại lượng. Ô độ lệch chuẩn trống khi chỉ có một mẫu; ô trung bình cũng trống khi không có mẫu hợp lệ. `hull_mean` là trung bình `h` của các dataset đã được oracle kiểm. Các đồ thị riêng có thanh độ lệch chuẩn. Đồ thị so sánh dùng thời gian thuần, trục tung log, nên chỉ vẽ các trung bình dương.
+`benchmark_summary.csv` có trung bình, độ lệch chuẩn mẫu và số lượt thành công trên số dự kiến cho từng đại lượng. Ô độ lệch chuẩn trống khi chỉ có một mẫu; ô trung bình cũng trống khi không có mẫu hợp lệ. `hull_mean` là trung bình `h` của các mẫu đã đối chiếu thành công. Các đồ thị riêng có thanh độ lệch chuẩn. Đồ thị so sánh dùng thời gian thuần, trục tung log, nên chỉ vẽ các trung bình dương.
+
+Các bảng tổng hợp chỉ tính số đo có trạng thái `OK`. Kiểm tra thêm các cột `time_unverified` và `ops_unverified` để biết số lượt chưa đủ dữ liệu đối chiếu. Giữ riêng các tệp kết quả từ quy trình cũ.
 
 ### OPS và đường tham chiếu
 

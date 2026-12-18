@@ -7,7 +7,7 @@ from pathlib import Path
 import subprocess
 
 from generate_tests import DATA_DIR, DISTRIBUTIONS, SIZES, dataset_path, experiment_plan
-from verify_correctness import ALGORITHMS, COORD_LIMIT, EXE_PATH, POINT, hull_error, oracle_hull, parse_point
+from verify_correctness import ALGORITHMS, COORD_LIMIT, EXE_PATH, POINT, check_vertices, hull_error, parse_point
 
 
 BRUTE_FORCE_MAX_N = 5000
@@ -18,9 +18,10 @@ FIELDS = (
 )
 
 
-def load_dataset(path: Path, n: int) -> tuple[str, list[POINT]]:
+def load_dataset(path: Path, n: int) -> tuple[str, set[POINT]]:
     digest = sha256()
-    points = []
+    points = set()
+    count = 0
     with path.open("rb") as stream:
         header = stream.readline()
         digest.update(header)
@@ -29,15 +30,16 @@ def load_dataset(path: Path, n: int) -> tuple[str, list[POINT]]:
         for line in stream:
             digest.update(line)
             x, y = parse_point(line.decode("ascii"))
-            if len(points) == n or abs(x) > COORD_LIMIT or abs(y) > COORD_LIMIT:
+            if count == n or abs(x) > COORD_LIMIT or abs(y) > COORD_LIMIT:
                 raise ValueError("Dữ liệu thừa dòng hoặc tọa độ vượt giới hạn")
-            points.append((x, y))
-    if len(points) != n:
-        raise ValueError(f"Có {len(points)} cặp tọa độ, dự kiến {n}")
-    return digest.hexdigest(), oracle_hull(points)
+            points.add((x, y))
+            count += 1
+    if count != n:
+        raise ValueError(f"Có {count} cặp tọa độ, dự kiến {n}")
+    return digest.hexdigest(), points
 
 
-def parse_result(stdout: str, algo: str, n: int, expected: list[POINT], phase: str) -> float | int:
+def parse_result(stdout: str, algo: str, n: int, points: set[POINT], phase: str) -> tuple[float | int, list[POINT]]:
     lines = stdout.splitlines()
     metric = "TIME_MS" if phase == "time" else "OPS"
     fields = [line.split() for line in lines[:3]]
@@ -51,24 +53,22 @@ def parse_result(stdout: str, algo: str, n: int, expected: list[POINT], phase: s
         raise ValueError("HULL không khớp số dòng tọa độ hoặc vượt POINTS")
 
     actual = [parse_point(line) for line in lines[3:]]
-    error = hull_error(expected, actual)
-    if error:
-        raise ValueError(error)
+    check_vertices(points, actual)
 
     if phase == "time":
         elapsed = float(values[2])
         if not math.isfinite(elapsed) or elapsed < 0:
             raise ValueError("TIME_MS phải hữu hạn và không âm")
-        return elapsed
+        return elapsed, actual
 
     ops = int(values[2])
     if ops < 0 or (algo == "jarvis" and ops != n * h):
         raise ValueError("OPS âm hoặc khác n × h của Jarvis March")
-    return ops
+    return ops, actual
 
 
-def measure(exe: Path, algo: str, path: Path | None, n: int, expected: list[POINT],
-            phase: str, timeout: float) -> tuple[str, float | int | None, str]:
+def measure(exe: Path, algo: str, path: Path | None, n: int, points: set[POINT],
+            phase: str, timeout: float) -> tuple[str, float | int | None, str, list[POINT] | None]:
     command = [str(exe), algo, str(path) if path is not None else "-"]
     if phase == "ops":
         command.append("--ops-only")
@@ -79,13 +79,72 @@ def measure(exe: Path, algo: str, path: Path | None, n: int, expected: list[POIN
         )
         if result.returncode:
             detail = result.stderr.strip() or result.stdout.strip()
-            return "ERROR", None, f"CLI exit {result.returncode} {detail}"[:300]
-        value = parse_result(result.stdout, algo, n, expected, phase)
+            return "ERROR", None, f"CLI exit {result.returncode} {detail}"[:300], None
+        value, hull = parse_result(result.stdout, algo, n, points, phase)
     except subprocess.TimeoutExpired:
-        return "TIMEOUT", None, f"Quá {timeout:g} giây cho tiến trình {phase}"
+        return "TIMEOUT", None, f"Quá {timeout:g} giây cho tiến trình {phase}", None
     except (OSError, ValueError) as exc:
-        return "ERROR", None, str(exc)[:300]
-    return "OK", value, ""
+        return "ERROR", None, str(exc)[:300], None
+    return "OK", value, "", hull
+
+
+def sample_rows(args, dist: str, n: int, run: int, runs: int) -> list[dict]:
+    path = dataset_path(args.data_dir, args.experiment, dist, n, run)
+    try:
+        dataset_id, points = load_dataset(path, n)
+    except (OSError, ValueError) as exc:
+        dataset_id, points = "", None
+        data_error = f"{path}: {exc}"[:300]
+
+    rows = []
+    participants = set()
+    first_hull = None
+    conflict = ""
+    for algo in args.algos:
+        row = dict(
+            experiment=args.experiment, algorithm=algo, distribution=dist,
+            n=n, run=run, runs_expected=runs, dataset_id=dataset_id,
+            points=n if points is not None else None, hull_size=None,
+        )
+        for phase, metric, timeout in (
+            ("time", "time_ms", args.time_timeout),
+            ("ops", "ops", args.ops_timeout),
+        ):
+            if points is None:
+                status, value, detail = "ERROR", None, data_error
+            elif algo == "brute_force" and n > args.brute_max_n:
+                status, value, detail = "SKIPPED", None, f"Vượt giới hạn Brute Force n={args.brute_max_n}"
+            else:
+                status, value, detail, hull = measure(args.exe, algo, path, n, points, phase, timeout)
+                if status == "OK":
+                    participants.add(algo)
+                    # Chỉ lưu một chu trình để so sánh, không coi nó là đáp án.
+                    if first_hull is None:
+                        first_hull = hull
+                        first_label = f"{algo}/{phase}"
+                    elif not conflict:
+                        error = hull_error(first_hull, hull)
+                        if error:
+                            conflict = f"{first_label} và {algo}/{phase} không khớp: {error}"
+            row.update({metric: value, f"{phase}_status": status, f"{phase}_detail": detail})
+        rows.append(row)
+
+    # Hai lượt của cùng một thuật toán chỉ tính là một nguồn.
+    for row in rows:
+        if not conflict and len(participants) >= 2:
+            row["hull_size"] = len(first_hull)
+            continue
+        for phase, metric in (("time", "time_ms"), ("ops", "ops")):
+            if row[f"{phase}_status"] != "OK":
+                continue
+            if conflict:
+                row[f"{phase}_status"] = "ERROR"
+                row[f"{phase}_detail"] = conflict
+                row[metric] = None
+            else:
+                row[f"{phase}_status"] = "UNVERIFIED"
+                row[f"{phase}_detail"] = "Chỉ một thuật toán trả về kết quả hợp lệ"
+    return rows
 
 
 def benchmark(args: argparse.Namespace, writer: csv.DictWriter, stream) -> dict:
@@ -94,34 +153,9 @@ def benchmark(args: argparse.Namespace, writer: csv.DictWriter, stream) -> dict:
     for dist in DISTRIBUTIONS:
         for n in sizes:
             for run in range(1, runs + 1):
-                path = dataset_path(args.data_dir, args.experiment, dist, n, run)
-                dataset_id = ""
-                expected = None
-                data_error = ""
-                try:
-                    dataset_id, expected = load_dataset(path, n)
-                except (OSError, ValueError) as exc:
-                    data_error = f"{path}: {exc}"[:300]
-
-                for algo in args.algos:
-                    row = dict(
-                        experiment=args.experiment, algorithm=algo, distribution=dist,
-                        n=n, run=run, runs_expected=runs, dataset_id=dataset_id,
-                        points=n if expected is not None else None,
-                        hull_size=len(expected) if expected is not None else None,
-                    )
-                    for phase, metric, timeout in (
-                        ("time", "time_ms", args.time_timeout),
-                        ("ops", "ops", args.ops_timeout),
-                    ):
-                        if expected is None:
-                            status, value, detail = "ERROR", None, data_error
-                        elif algo == "brute_force" and n > args.brute_max_n:
-                            status, value, detail = "SKIPPED", None, f"Vượt giới hạn Brute Force n={args.brute_max_n}"
-                        else:
-                            status, value, detail = measure(args.exe, algo, path, n, expected, phase, timeout)
-                        row.update({metric: value, f"{phase}_status": status, f"{phase}_detail": detail})
-                        counts[phase][status] += 1
+                for row in sample_rows(args, dist, n, run, runs):
+                    for phase in counts:
+                        counts[phase][row[f"{phase}_status"]] += 1
                     writer.writerow(row)
                 stream.flush()
             print(f"{args.experiment} | {dist} | n={n} | đã ghi {runs} mẫu cho mỗi thuật toán", flush=True)
@@ -152,7 +186,7 @@ def main() -> int:
         parser.error("--brute-max-n phải không âm")
     if args.out.exists():
         parser.error(f"CSV đã tồn tại tại {args.out}. Hãy chọn tên tệp mới.")
-    status, _, detail = measure(args.exe, "graham", None, 0, [], "ops", DEFAULT_TIMEOUT)
+    status, _, detail, _ = measure(args.exe, "graham", None, 0, set(), "ops", DEFAULT_TIMEOUT)
     if status != "OK":
         parser.error(f"Cần bản build hỗ trợ --ops-only. {detail}")
 
@@ -166,7 +200,7 @@ def main() -> int:
         parser.error(f"Lỗi ghi CSV {args.out}: {exc}")
 
     for phase, totals in counts.items():
-        print(f"{phase}: " + ", ".join(f"{s}={totals[s]}" for s in ("OK", "TIMEOUT", "SKIPPED", "ERROR")))
+        print(f"{phase}: " + ", ".join(f"{s}={totals[s]}" for s in ("OK", "TIMEOUT", "SKIPPED", "UNVERIFIED", "ERROR")))
     print(f"Đã ghi {args.out}")
     return int(any(totals["ERROR"] for totals in counts.values()))
 

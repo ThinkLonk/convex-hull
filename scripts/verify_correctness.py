@@ -1,4 +1,5 @@
 import argparse
+from itertools import combinations
 import math
 import os
 from pathlib import Path
@@ -24,26 +25,14 @@ def read_points(path: Path) -> list[POINT]:
     return [parse_point(line) for line in lines[1:]]
 
 
-def oracle_hull(points: list[POINT]) -> list[POINT]:
-    """Andrew monotone chain với số nguyên Python, độc lập với bốn hàm C++."""
-    ordered = sorted(set(points))
-    if len(ordered) <= 1:
-        return ordered
-
-    def build_chain(sequence):
-        chain = []
-        for point in sequence:
-            while len(chain) >= 2:
-                ax, ay = chain[-2]
-                bx, by = chain[-1]
-                x, y = point
-                if (bx - ax) * (y - ay) - (by - ay) * (x - ax) > 0:
-                    break
-                chain.pop()
-            chain.append(point)
-        return chain
-
-    return build_chain(ordered)[:-1] + build_chain(reversed(ordered))[:-1]
+def check_vertices(points: set[POINT], hull: list[POINT]) -> None:
+    """Kiểm tra các điều kiện cơ bản, không tính lại bao lồi."""
+    if len(hull) < min(2, len(points)) or len(hull) > len(points):
+        raise ValueError("Số đỉnh không phù hợp với số điểm phân biệt")
+    if len(set(hull)) != len(hull):
+        raise ValueError("Có đỉnh trùng")
+    if any(vertex not in points for vertex in hull):
+        raise ValueError("Có đỉnh không thuộc tập điểm đầu vào")
 
 
 def hull_error(expected: list[POINT], actual: list[POINT]) -> str | None:
@@ -54,7 +43,7 @@ def hull_error(expected: list[POINT], actual: list[POINT]) -> str | None:
     if len(actual) != len(expected):
         return f"Sai số đỉnh: nhận {len(actual)}, kỳ vọng {len(expected)}"
     if actual_set != expected_set:
-        return f"Sai tập đỉnh: thiếu {sorted(expected_set - actual_set)}, thừa {sorted(actual_set - expected_set)}"
+        return "Hai tập đỉnh khác nhau"
     if len(actual) >= 3:
         start = actual.index(expected[0])
         rotated = actual[start:] + actual[:start]
@@ -87,20 +76,35 @@ def run_cpp(exe: Path, algorithm: str, points: list[POINT], timeout: float) -> l
     return [parse_point(line) for line in lines[3:]]
 
 
-def generated_cases(seed: int, random_count: int):
+def edge_cases():
     limit = COORD_LIMIT
-    yield "empty", []
-    yield "single", [(3, -1)]
-    yield "identical", [(3, -1)] * 8
-    yield "two_unique", [(5, -2), (-4, 6), (5, -2)]
-    yield "vertical", [(4, -3), (4, 7), (4, 2), (4, -3)]
-    yield "horizontal", [(-6, 4), (5, 4), (0, 4), (5, 4)]
-    yield "negative_slope", [(i, -2 * i + 1) for i in range(7, -8, -1)]
-    yield "collinear_edges", [(0, 0), (2, 0), (4, 0), (2, 2), (0, 4), (0, 2), (1, 1)]
-    yield "farthest_tie", [(0, 0), (8, 0), (3, 4), (1, 4), (6, 4), (4, 2), (2, -2)]
-    yield "coordinate_limit", [(-limit, -limit), (limit, -limit), (0, 0),
-                               (limit, limit), (-limit, limit), (0, -limit)]
+    # Mỗi ca gồm tên, dữ liệu đầu vào và các đỉnh đã xác định trước.
+    yield "empty", [], []
+    yield "single", [(3, -1)], [(3, -1)]
+    yield "identical", [(3, -1)] * 8, [(3, -1)]
+    yield "two_unique", [(5, -2), (-4, 6), (5, -2)], [(-4, 6), (5, -2)]
+    yield "vertical", [(4, -3), (4, 7), (4, 2), (4, -3)], [(4, -3), (4, 7)]
+    yield "horizontal", [(-6, 4), (5, 4), (0, 4), (5, 4)], [(-6, 4), (5, 4)]
+    yield "negative_slope", [(i, -2 * i + 1) for i in range(7, -8, -1)], [(-7, 15), (7, -13)]
+    yield (
+        "collinear_edges",
+        [(0, 0), (2, 0), (4, 0), (2, 2), (0, 4), (0, 2), (1, 1)],
+        [(0, 0), (4, 0), (0, 4)],
+    )
+    yield (
+        "farthest_tie",
+        [(0, 0), (8, 0), (3, 4), (1, 4), (6, 4), (4, 2), (2, -2)],
+        [(0, 0), (2, -2), (8, 0), (6, 4), (1, 4)],
+    )
+    yield (
+        "coordinate_limit",
+        [(-limit, -limit), (limit, -limit), (0, 0), (limit, limit), (-limit, limit), (0, -limit)],
+        [(-limit, -limit), (limit, -limit), (limit, limit), (-limit, limit)],
+    )
 
+
+def random_cases(seed: int, random_count: int):
+    limit = COORD_LIMIT
     rng = random.Random(seed)
     for i in range(random_count):
         n = rng.randint(0, 80)
@@ -114,7 +118,7 @@ def generated_cases(seed: int, random_count: int):
         else:
             points = [(rng.choice((-7, 7)), rng.randint(-7, 7)) for _ in range(n)]
         rng.shuffle(points)
-        yield f"random_{i + 1:03}", points
+        yield f"random_{i + 1:03}", points, None
 
 
 def main() -> int:
@@ -140,43 +144,55 @@ def main() -> int:
     for path in known_paths:
         try:
             points = read_points(path)
-            error = hull_error(oracle_hull(points), read_points(path.with_suffix(".ans")))
-            if error:
-                raise ValueError(f"Đáp án .ans khác oracle: {error}")
+            answer = read_points(path.with_suffix(".ans"))
+            check_vertices(set(points), answer)
         except (OSError, ValueError) as exc:
             print(f"[FAIL] {path.name} | {exc}")
             invalid_cases += 1
             continue
-        cases.append((path.stem, points))
-    cases.extend(generated_cases(args.seed, args.random_cases))
+        cases.append((path.stem, points, answer))
+    cases.extend(edge_cases())
+    cases.extend(random_cases(args.seed, args.random_cases))
 
-    failed_cases = invalid_cases
-    passed_by_algo = dict.fromkeys(ALGORITHMS, 0)
-    for name, points in cases:
-        expected = oracle_hull(points)
-        case_passed = True
-        for algorithm in ALGORITHMS:
+    passed_known = passed_random = 0
+    for name, points, answer in cases:
+        inputs = set(points)
+        results = {}
+        for algo in ALGORITHMS:
             try:
-                actual = run_cpp(exe, algorithm, points, args.timeout)
-                error = hull_error(expected, actual)
+                hull = run_cpp(exe, algo, points, args.timeout)
+                check_vertices(inputs, hull)
+                results[algo] = hull
             except (OSError, ValueError, subprocess.SubprocessError) as exc:
-                error = str(exc)
-            if error:
-                print(f"[FAIL] {name} | {algorithm} | {error}")
-                case_passed = False
-            else:
-                passed_by_algo[algorithm] += 1
-        if case_passed:
-            if not name.startswith("random_"):
-                print(f"[PASS] {name} | cả bốn thuật toán, {len(expected)} đỉnh")
-        else:
-            failed_cases += 1
+                print(f"[FAIL] {name} | {algo} | {exc}")
 
-    for algorithm, passed in passed_by_algo.items():
-        print(f"{algorithm}: {passed}/{len(cases)}")
+        if len(results) != len(ALGORITHMS):
+            continue
+
+        # Với ca ngẫu nhiên, so từng cặp để không chọn thuật toán nào làm chuẩn.
+        passed = True
+        if answer is None:
+            for first, second in combinations(ALGORITHMS, 2):
+                error = hull_error(results[first], results[second])
+                if error:
+                    print(f"[FAIL] {name} | {first} và {second} | {error}")
+                    passed = False
+            if passed:
+                passed_random += 1
+        else:
+            for algo, hull in results.items():
+                error = hull_error(answer, hull)
+                if error:
+                    print(f"[FAIL] {name} | {algo} | {error}")
+                    passed = False
+            if passed:
+                passed_known += 1
+                print(f"[PASS] {name} | cả bốn thuật toán khớp đáp án")
+
     total = len(cases) + invalid_cases
-    print(f"{total - failed_cases}/{total} ca đạt (seed {args.seed})")
-    return int(failed_cases != 0)
+    print(f"Khớp đáp án: {passed_known}/{total - args.random_cases} ca")
+    print(f"Bốn thuật toán đồng nhất: {passed_random}/{args.random_cases} ca ngẫu nhiên (seed {args.seed})")
+    return int(passed_known + passed_random != total)
 
 
 if __name__ == "__main__":

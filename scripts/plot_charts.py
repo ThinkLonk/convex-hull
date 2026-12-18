@@ -21,7 +21,7 @@ RAW_FIELDS = {
     "experiment", "algorithm", "distribution", "n", "run", "runs_expected",
     "hull_size", "time_ms", "time_status", "ops", "ops_status",
 }
-STATUSES = ("OK", "TIMEOUT", "SKIPPED", "ERROR")
+STATUSES = ("OK", "TIMEOUT", "SKIPPED", "UNVERIFIED", "ERROR")
 
 
 def summarize(path: Path) -> list[dict]:
